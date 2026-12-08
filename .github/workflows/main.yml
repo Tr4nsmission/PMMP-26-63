@@ -1,0 +1,35 @@
+name: Update PMMP version
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"   # toutes les 6h
+  workflow_dispatch:         # permet de le lancer à la main
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Récupérer la dernière release
+        id: pmmp
+        run: |
+          TAG=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/pmmp/PocketMine-MP/releases/latest | jq -r .tag_name)
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Mettre à jour l'egg
+        run: |
+          jq --arg v "${{ steps.pmmp.outputs.tag }}" \
+            '(.variables[] | select(.env_variable=="PMMP_VERSION") | .default_value) = $v' \
+            egg-pocketmine.json > tmp.json && mv tmp.json egg-pocketmine.json
+
+      - name: Commit si changement
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add egg-pocketmine.json
+          git diff --staged --quiet || (git commit -m "PMMP ${{ steps.pmmp.outputs.tag }}" && git push)
